@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlotSaver — fill cancelled salon slots from the waitlist</title>
+<style>
+:root{
+  --plum:#3B1F3A; --plum-2:#4E2A4C; --blush:#F7EAF0; --blush-2:#FDF6F9;
+  --rose:#C2456E; --rose-dark:#9E3357; --gold:#C9A227; --ink:#2E1A2C;
+  --muted:#7A5F73; --line:#E3CBD8; --ok:#2E7D52; --warn:#B7791F;
+  --display:Georgia,"Times New Roman",serif;
+  --body:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --ease:cubic-bezier(.23,1,.32,1);
+}
+*{box-sizing:border-box}
+html,body{overflow-x:clip}
+body{margin:0;background:var(--blush);color:var(--ink);font-family:var(--body);line-height:1.5}
+button,input,select{font:inherit}
+button{cursor:pointer}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 56px}
+header{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between;margin-bottom:22px}
+h1{font-family:var(--display);font-weight:400;font-size:clamp(34px,5vw,54px);line-height:1.05;margin:0;overflow-wrap:break-word;min-width:0}
+h1 em{font-style:normal;color:var(--rose)}
+.sub{max-width:56ch;color:var(--muted);margin:8px 0 0}
+.tag{display:inline-block;background:var(--plum);color:var(--blush);padding:6px 12px;border-radius:999px;font-size:13px}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px;align-items:start}
+.panel{background:var(--blush-2);border:1px solid var(--line);border-radius:18px;padding:20px}
+.panel.dark{background:var(--plum);color:var(--blush);border-color:var(--plum)}
+h2{font-family:var(--display);font-weight:400;font-size:24px;margin:0 0 4px}
+.hint{color:var(--muted);font-size:14px;margin:0 0 16px}
+.dark .hint{color:#D8B9CC}
+.slot{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:12px;align-items:center;
+  padding:12px 10px;border-bottom:1px solid var(--line)}
+.slot:last-child{border-bottom:0}
+.time{font-variant-numeric:tabular-nums;font-weight:700;color:var(--plum)}
+.who b{display:block}
+.who span{color:var(--muted);font-size:14px}
+.pill{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:#fff;white-space:nowrap}
+.pill.done{color:var(--ok);border-color:var(--ok)}
+.slot.cancelled{background:#FBE3EC;border:2px solid var(--rose);border-radius:12px;animation:pulse 1.6s var(--ease) infinite}
+.slot.cancelled .who b{color:var(--rose-dark)}
+.slot.filled{background:#E7F3EC;border:2px solid var(--ok);border-radius:12px;animation:none}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(194,69,110,.35)}50%{box-shadow:0 0 0 7px rgba(194,69,110,0)}}
+.money{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:4px 0 18px}
+.money .amt{font-family:var(--display);font-size:52px;line-height:1;color:var(--gold);font-variant-numeric:tabular-nums}
+.money .lab{color:#D8B9CC;font-size:14px;max-width:24ch}
+.chain{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.person{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;
+  background:var(--plum-2);border:1px solid #6B4367;border-radius:12px;padding:12px 14px;
+  transition:opacity .35s var(--ease),transform .35s var(--ease),border-color .35s var(--ease)}
+.person .n{width:28px;height:28px;border-radius:50%;border:1px solid var(--gold);color:var(--gold);
+  display:grid;place-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+.person b{display:block}
+.person span{color:#D8B9CC;font-size:14px}
+.person .state{font-size:13px;white-space:nowrap}
+.person.next{border-color:var(--gold)}
+.person.sending{border-color:var(--rose)}
+.person.declined,.person.noreply{opacity:.5}
+.person.accepted{border-color:var(--ok);background:#2E4A3A}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.btn{border:0;border-radius:999px;padding:12px 20px;font-weight:700;
+  transition:transform .18s var(--ease),background-color .18s var(--ease),opacity .18s var(--ease)}
+.btn.primary{background:var(--rose);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--rose-dark)}
+.btn.ghost{background:transparent;color:var(--blush);border:1px solid #8A6484}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.log{margin-top:18px;border-top:1px solid #6B4367;padding-top:14px}
+.log h3{margin:0 0 8px;font-size:15px}
+.log ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px;color:#EAD3E1;max-height:190px;overflow:auto}
+.log li b{color:var(--gold);font-weight:600;font-variant-numeric:tabular-nums}
+form.add{margin-top:20px;display:grid;gap:10px}
+form.add h3{margin:0;font-family:var(--display);font-weight:400;font-size:20px}
+.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+label{font-size:14px;font-weight:600;display:grid;gap:5px}
+input,select{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);width:100%}
+.err{color:var(--rose-dark);font-size:14px;min-height:1.4em;margin:0}
+.btn.add-btn{background:var(--plum);color:var(--blush);justify-self:start}
+footer{margin-top:26px;color:var(--muted);font-size:14px;display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between}
+@media (max-width:820px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .fields{grid-template-columns:minmax(0,1fr)}
+  .slot{grid-template-columns:56px minmax(0,1fr)}
+  .slot .pill{grid-column:2;justify-self:start}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>A cancelled slot should not stay empty.</h1>
+      <p class="sub">SlotSaver works down your waitlist one person at a time. Each person gets a short window to reply before the offer moves on, so a late cancellation still becomes paid work.</p>
+    </div>
+    <span class="tag">Concept demo — simulated data</span>
+  </header>
+
+  <main class="grid">
+    <section class="panel" aria-labelledby="book-h">
+      <h2 id="book-h">Today&rsquo;s book</h2>
+      <p class="hint">Saturday, chair 2 with Renata. One slot has just opened up.</p>
+      <div id="book"></div>
+
+      <form class="add" id="addForm" novalidate>
+        <h3>Add someone to the waitlist</h3>
+        <div class="fields">
+          <label>Name
+            <input id="newName" type="text" autocomplete="off" placeholder="e.g. Priya Nair">
+          </label>
+          <label>Service wanted
+            <select id="newService">
+              <option value="">Choose a service</option>
+              <option>Balayage — $145</option>
+              <option>Cut and finish — $68</option>
+              <option>Full colour — $120</option>
+              <option>Blowout — $45</option>
+            </select>
+          </label>
+        </div>
+        <p class="err" id="formErr" role="alert"></p>
+        <button class="btn add-btn" type="submit">Add to waitlist</button>
+      </form>
+    </section>
+
+    <section class="panel dark" aria-labelledby="chain-h">
+      <h2 id="chain-h">Waitlist cascade</h2>
+      <p class="hint" id="chainHint">The 11:30 balayage ($145) is open. Send the offer to the first person on the list.</p>
+      <div class="money">
+        <span class="amt" id="recovered">$0</span>
+        <span class="lab">recovered from cancellations this week</span>
+      </div>
+      <ol class="chain" id="chain"></ol>
+      <div class="row">
+        <button class="btn primary" id="sendBtn" type="button">Send offer to Maya</button>
+        <button class="btn ghost" id="resetBtn" type="button">Reset demo</button>
+      </div>
+      <div class="log">
+        <h3>What happened</h3>
+        <ul id="log" aria-live="polite"></ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>SlotSaver — waitlist cascade for salons and spas.</span>
+    <span>AI agent builds from $250.</span>
+  </footer>
+</div>
+
+<script>
+const SLOT_VALUE = 145;
+const initialBook = [
+  {time:"09:00", who:"Dana Whitfield", what:"Cut and finish", state:"done"},
+  {time:"10:15", who:"June Park", what:"Full colour", state:"done"},
+  {time:"11:30", who:"Cancelled 20 minutes ago", what:"Balayage — $145 at risk", state:"cancelled"},
+  {time:"13:00", who:"Alma Reyes", what:"Blowout", state:"booked"},
+  {time:"14:00", who:"Beth Okafor", what:"Cut and finish", state:"booked"},
+  {time:"15:30", who:"Ruth Lindqvist", what:"Balayage", state:"booked"}
+];
+// Scripted replies, in order, so the demo tells the same story every run.
+const script = ["decline","noreply","accept","accept","decline","accept"];
+let book, people, cursor, recovered, busy, settled, replyIndex, clock;
+
+function reset(){
+  book = initialBook.map(s=>({...s}));
+  people = [
+    {name:"Maya Chen", want:"Balayage", since:"waiting 6 days", state:"waiting"},
+    {name:"Sofia Marino", want:"Balayage", since:"waiting 4 days", state:"waiting"},
+    {name:"Grace Adeyemi", want:"Balayage", since:"waiting 2 days", state:"waiting"},
+    {name:"Lena Fischer", want:"Balayage", since:"waiting 1 day", state:"waiting"}
+  ];
+  cursor = 0; recovered = 0; busy = false; settled = false; replyIndex = 0; clock = 11*60+10;
+  document.getElementById("log").innerHTML = "";
+  addLog("Cancellation received for the 11:30 balayage.");
+  render();
+}
+function stamp(){
+  const h = String(Math.floor(clock/60)).padStart(2,"0");
+  const m = String(clock%60).padStart(2,"0");
+  return h+":"+m;
+}
+function addLog(text){
+  const li = document.createElement("li");
+  li.innerHTML = "<b>"+stamp()+"</b>  "+text;
+  document.getElementById("log").prepend(li);
+}
+function stateText(p){
+  return {waiting:"Waiting", sending:"Offer sent…", declined:"Declined",
+          noreply:"No reply", accepted:"Accepted"}[p.state];
+}
+function render(){
+  document.getElementById("book").innerHTML = book.map(s=>{
+    const pill = s.state==="done" ? '<span class="pill done">Finished</span>'
+      : s.state==="cancelled" ? '<span class="pill">Open now</span>'
+      : s.state==="filled" ? '<span class="pill done">Filled</span>'
+      : '<span class="pill">Booked</span>';
+    return '<div class="slot '+s.state+'"><span class="time">'+s.time+'</span>'+
+      '<span class="who"><b>'+s.who+'</b><span>'+s.what+'</span></span>'+pill+'</div>';
+  }).join("");
+
+  document.getElementById("chain").innerHTML = people.map((p,i)=>{
+    const cls = p.state + (!settled && i===cursor && p.state==="waiting" ? " next" : "");
+    return '<li class="person '+cls+'"><span class="n">'+(i+1)+'</span>'+
+      '<span><b>'+p.name+'</b><span>Wants '+p.want.toLowerCase()+' · '+p.since+'</span></span>'+
+      '<span class="state">'+stateText(p)+'</span></li>';
+  }).join("");
+
+  const btn = document.getElementById("sendBtn");
+  if (settled){
+    btn.disabled = true;
+    btn.textContent = "Slot filled";
+  } else if (cursor >= people.length){
+    btn.disabled = true;
+    btn.textContent = "Waitlist exhausted";
+    document.getElementById("chainHint").textContent =
+      "Everyone on the list has had the offer. Add someone below, or reset the demo.";
+  } else {
+    btn.disabled = busy;
+    btn.textContent = busy ? "Waiting for a reply…"
+      : "Send offer to " + people[cursor].name.split(" ")[0];
+  }
+}
+function animateMoney(to){
+  const el = document.getElementById("recovered");
+  const from = recovered; const start = performance.now();
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced){ el.textContent = "$"+to; recovered = to; return; }
+  function step(now){
+    const t = Math.min(1,(now-start)/700);
+    el.textContent = "$"+Math.round(from+(to-from)*(1-Math.pow(1-t,3)));
+    if (t<1) requestAnimationFrame(step); else recovered = to;
+  }
+  requestAnimationFrame(step);
+}
+document.getElementById("sendBtn").addEventListener("click", ()=>{
+  if (busy || settled || cursor >= people.length) return;
+  const person = people[cursor];
+  busy = true; person.state = "sending";
+  clock += 1;
+  addLog("Offer sent to "+person.name+" — 10 minutes to reply.");
+  render();
+  setTimeout(()=>{
+    const reply = script[replyIndex++] || "accept";
+    clock += reply==="noreply" ? 10 : 3;
+    busy = false;
+    if (reply==="accept"){
+      person.state = "accepted"; settled = true;
+      const slot = book.find(s=>s.state==="cancelled");
+      slot.state = "filled"; slot.who = person.name; slot.what = "Balayage — booked from waitlist";
+      addLog(person.name+" accepted. The 11:30 slot is filled and a confirmation text is on its way.");
+      document.getElementById("chainHint").textContent =
+        "Done. The chair stays busy and the $145 stays on the books.";
+      animateMoney(recovered + SLOT_VALUE);
+    } else {
+      person.state = reply==="decline" ? "declined" : "noreply";
+      addLog(reply==="decline"
+        ? person.name+" declined — too short notice. Moving to the next person."
+        : person.name+" did not reply in 10 minutes. Moving to the next person.");
+      cursor++;
+      if (cursor < people.length){
+        document.getElementById("chainHint").textContent =
+          "Next up: "+people[cursor].name+". Send the offer when you are ready.";
+      }
+    }
+    render();
+  }, 1200);
+});
+document.getElementById("resetBtn").addEventListener("click", ()=>{
+  document.getElementById("recovered").textContent = "$0";
+  document.getElementById("chainHint").textContent =
+    "The 11:30 balayage ($145) is open. Send the offer to the first person on the list.";
+  reset();
+});
+document.getElementById("addForm").addEventListener("submit", e=>{
+  e.preventDefault();
+  const name = document.getElementById("newName").value.trim();
+  const service = document.getElementById("newService").value;
+  const err = document.getElementById("formErr");
+  if (name.length < 2){ err.textContent = "Enter the person's name so the offer text can greet them properly."; return; }
+  if (!service){ err.textContent = "Choose the service they want — offers only go to people who asked for that slot type."; return; }
+  err.textContent = "";
+  people.push({name, want:service.split(" — ")[0], since:"just added", state:"waiting"});
+  addLog(name+" joined the waitlist for "+service.split(" — ")[0].toLowerCase()+".");
+  e.target.reset();
+  render();
+});
+reset();
+</script>
+</body>
+</html>
